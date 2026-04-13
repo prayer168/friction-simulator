@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>摩擦力模擬器 — 錢幣斜坡實驗</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f5f3ec;
+      --bg2: #eceadf;
+      --bg3: #e2e0d5;
+      --surface: #ffffff;
+      --border: rgba(0,0,0,0.12);
+      --border2: rgba(0,0,0,0.22);
+      --text: #1a1a18;
+      --text2: #5a5955;
+      --text3: #888780;
+      --accent: #185FA5;
+      --accent-bg: #E6F1FB;
+      --accent-text: #0C447C;
+      --radius: 10px;
+      --radius-lg: 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1a1a18;
+        --bg2: #242422;
+        --bg3: #2e2e2b;
+        --surface: #2a2a27;
+        --border: rgba(255,255,255,0.10);
+        --border2: rgba(255,255,255,0.18);
+        --text: #e8e6de;
+        --text2: #9c9a92;
+        --text3: #6a6860;
+        --accent: #378ADD;
+        --accent-bg: #0c2440;
+        --accent-text: #85B7EB;
+      }
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 0;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 0.5px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 36px; height: 36px;
+      background: var(--accent-bg);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    header h1 { font-size: 17px; font-weight: 500; color: var(--text); }
+    header p  { font-size: 12px; color: var(--text3); margin-top: 1px; }
+
+    .layout {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px;
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 720px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      height: fit-content;
+    }
+
+    .panel-title {
+      font-size: 12px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text3);
+      margin-bottom: 16px;
+    }
+
+    .ctrl-group { margin-bottom: 18px; }
+    .ctrl-label {
+      font-size: 13px;
+      color: var(--text2);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .ctrl-label strong { color: var(--text); font-weight: 500; }
+
+    input[type=range] {
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .mat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 20px;
+    }
+
+    .mat-btn {
+      border: 0.5px solid var(--border2);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      background: var(--bg2);
+      color: var(--text2);
+      transition: all .15s;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .mat-btn:hover { background: var(--bg3); }
+    .mat-btn.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent-text);
+      border-width: 1.5px;
+    }
+    .mat-name { font-weight: 500; font-size: 13px; }
+    .mat-mu { font-size: 11px; opacity: 0.7; }
+
+    .run-btn {
+      width: 100%;
+      padding: 11px;
+      border: 0.5px solid var(--border2);
+      border-radius: var(--radius);
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .15s;
+      margin-bottom: 16px;
+    }
+    .run-btn:hover { filter: brightness(0.95); }
+    .run-btn:active { transform: scale(0.98); }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .result-card {
+      background: var(--bg2);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+    }
+    .result-card .rlbl { font-size: 11px; color: var(--text3); margin-bottom: 3px; }
+    .result-card .rval { font-size: 22px; font-weight: 500; color: var(--text); line-height: 1; }
+    .result-card .runit { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+    .scene-wrap {
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 320px;
+    }
+
+    .compare-section { }
+    .compare-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text3);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 10px;
+    }
+    .compare-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 0.5px solid var(--border);
+    }
+    .compare-row:last-child { border-bottom: none; }
+    .compare-name { font-size: 12px; color: var(--text2); min-width: 68px; }
+    .compare-name.active { color: var(--accent-text); font-weight: 500; }
+    .bar-bg { flex: 1; height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 3px; transition: width .4s cubic-bezier(.4,0,.2,1); }
+    .compare-dist { font-size: 12px; color: var(--text3); min-width: 56px; text-align: right; }
+
+    .formula-box {
+      background: var(--bg2);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-top: 16px;
+      font-size: 12px;
+      color: var(--text2);
+      line-height: 1.8;
+    }
+    .formula-box .f { font-style: italic; color: var(--text); }
+
+    footer {
+      text-align: center;
+      padding: 24px;
+      font-size: 12px;
+      color: var(--text3);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🪙</div>
+  <div>
+    <h1>摩擦力模擬器</h1>
+    <p>錢幣在不同材質斜坡上的滑行實驗</p>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- Left Panel: Controls -->
+  <aside class="panel">
+    <div class="panel-title">實驗設定</div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">斜坡角度 <strong id="angleDisp">30°</strong></div>
+      <input type="range" id="angleSlider" min="5" max="70" value="30" step="1">
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">斜坡長度 <strong id="lenDisp">70 cm</strong></div>
+      <input type="range" id="lenSlider" min="20" max="150" value="70" step="5">
+    </div>
+
+    <div class="panel-title" style="margin-top:4px;">斜坡材質</div>
+    <div class="mat-grid" id="matGrid"></div>
+
+    <button class="run-btn" id="runBtn">▶ 放開錢幣</button>
+
+    <div class="result-grid">
+      <div class="result-card">
+        <div class="rlbl">斜坡長度</div>
+        <div class="rval" id="distVal">—</div>
+        <div class="runit">公分（實際滑行）</div>
+      </div>
+      <div class="result-card">
+        <div class="rlbl">離坡速度</div>
+        <div class="rval" id="velVal">—</div>
+        <div class="runit">m/s</div>
+      </div>
+    </div>
+
+    <div class="formula-box">
+      <div><span class="f">a</span> = g(sin θ − μ cos θ)</div>
+      <div><span class="f">v</span> = √(2aL)</div>
+      <div style="margin-top:4px;font-size:11px;color:var(--text3)">g = 9.8 m/s² &nbsp;|&nbsp; μ = 摩擦係數 &nbsp;|&nbsp; L = 斜坡長度</div>
+    </div>
+  </aside>
+
+  <!-- Right: Canvas + Compare -->
+  <div>
+    <div class="scene-wrap">
+      <canvas id="rampCanvas"></canvas>
+    </div>
+
+    <div class="compare-section panel">
+      <div class="compare-title">各材質比較（目前角度）</div>
+      <div id="compareList"></div>
+    </div>
+  </div>
+
+</div>
+
+<footer>摩擦力互動模擬器 &nbsp;·&nbsp; 物理教學輔助工具</footer>
+
+<script>
+const MATS = [
+  { name: '冰面',   emoji: '❄️',  mu: 0.05, color: '#85B7EB' },
+  { name: '玻璃',   emoji: '🪟',  mu: 0.15, color: '#9FE1CB' },
+  { name: '金屬板', emoji: '⚙️',  mu: 0.18, color: '#B4B2A9' },
+  { name: '紙張',   emoji: '📄',  mu: 0.22, color: '#C0DD97' },
+  { name: '木板',   emoji: '🪵',  mu: 0.30, color: '#EF9F27' },
+  { name: '地毯',   emoji: '🟫',  mu: 0.50, color: '#D85A30' },
+  { name: '瀝青',   emoji: '🛣️', mu: 0.55, color: '#888780' },
+  { name: '橡膠墊', emoji: '⬛',  mu: 0.70, color: '#553322' },
+];
+
+const g = 9.8;
+let angle = 30;
+let rampLen = 0.70;
+let selMat = 0;
+let animId = null;
+
+function calcPhysics(angleDeg, mu, rampM) {
+  const a = angleDeg * Math.PI / 180;
+  const acc = g * (Math.sin(a) - mu * Math.cos(a));
+  if (acc <= 0) return { slides: false, dist: 0, vel: 0, acc: 0 };
+  const vel = Math.sqrt(2 * acc * rampM);
+  return { slides: true, dist: rampM * 100, vel: +vel.toFixed(2), acc };
+}
+
+function buildMats() {
+  const el = document.getElementById('matGrid');
+  el.innerHTML = MATS.map((m, i) => `
+    <button class="mat-btn${i===selMat?' active':''}" onclick="selectMat(${i})">
+      <span class="mat-name">${m.emoji} ${m.name}</span>
+      <span class="mat-mu">μ = ${m.mu}</span>
+    </button>`).join('');
+}
+
+function selectMat(i) {
+  selMat = i;
+  resetUI();
+}
+
+function resetUI() {
+  stopAnim();
+  buildMats();
+  drawScene(null);
+  updateCompare();
+  document.getElementById('distVal').textContent = '—';
+  document.getElementById('velVal').textContent  = '—';
+  document.getElementById('runBtn').textContent  = '▶ 放開錢幣';
+  document.getElementById('runBtn').onclick = startSim;
+}
+
+function stopAnim() {
+  if (animId) { cancelAnimationFrame(animId); animId = null; }
+}
+
+// ──── Canvas Drawing ────────────────────────────────────────────
+function drawScene(coinT) {
+  const canvas = document.getElementById('rampCanvas');
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.clientWidth;
+  const cssH = canvas.clientHeight;
+  if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
+    canvas.width  = cssW * dpr;
+    canvas.height = cssH * dpr;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  const W = cssW, H = cssH;
+
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = dark ? '#2a2a27' : '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  const a      = angle * Math.PI / 180;
+  const rampPx = Math.min(W * 0.56, H * 0.85);
+  const baseX  = W * 0.14;
+  const baseY  = H * 0.82;
+  const topX   = baseX + rampPx * Math.cos(a);
+  const topY   = baseY - rampPx * Math.sin(a);
+  const rampW  = 20;
+
+  const mat = MATS[selMat];
+
+  // Ground
+  ctx.beginPath();
+  ctx.moveTo(0, baseY + rampW / 2 + 1);
+  ctx.lineTo(W, baseY + rampW / 2 + 1);
+  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Support triangle
+  ctx.beginPath();
+  ctx.moveTo(baseX, baseY + rampW / 2);
+  ctx.lineTo(topX, baseY + rampW / 2);
+  ctx.lineTo(topX, topY);
+  ctx.closePath();
+  ctx.fillStyle = dark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+  ctx.fill();
+  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  // Ramp surface
+  ctx.save();
+  ctx.translate(baseX, baseY);
+  ctx.rotate(-a);
+  const rg = ctx.createLinearGradient(0, -rampW, 0, rampW);
+  rg.addColorStop(0,   mat.color + '50');
+  rg.addColorStop(0.4, mat.color + 'cc');
+  rg.addColorStop(1,   mat.color + '30');
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.roundRect(0, -rampW / 2, rampPx, rampW, 4);
+  ctx.fill();
+  // Texture lines
+  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)';
+  ctx.lineWidth = 0.5;
+  for (let x = 16; x < rampPx; x += 18) {
+    ctx.beginPath(); ctx.moveTo(x, -rampW / 2); ctx.lineTo(x, rampW / 2); ctx.stroke();
+  }
+  ctx.restore();
+
+  // Angle arc + label
+  ctx.beginPath();
+  ctx.arc(baseX, baseY, 30, Math.PI, Math.PI + a, false);
+  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.28)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = dark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.55)';
+  ctx.font = `11px -apple-system, system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  const arcLabelR = 44;
+  ctx.fillText(angle + '°',
+    baseX + arcLabelR * Math.cos(Math.PI + a / 2),
+    baseY + arcLabelR * Math.sin(Math.PI + a / 2) + 4
+  );
+
+  // μ label on ramp mid
+  const midRampX = baseX + (rampPx / 2) * Math.cos(a) + Math.sin(a) * (rampW / 2 + 12);
+  const midRampY = baseY - (rampPx / 2) * Math.sin(a) + Math.cos(a) * (rampW / 2 + 12);
+  ctx.save();
+  ctx.translate(midRampX, midRampY);
+  ctx.rotate(-a);
+  ctx.fillStyle = dark ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.40)';
+  ctx.font = `11px -apple-system, system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(`μ = ${mat.mu}  ${mat.name}`, 0, 0);
+  ctx.restore();
+
+  // ── Coin position ──
+  const coinR = 12;
+  let cx, cy;
+
+  if (coinT === null) {
+    // Resting at top
+    cx = topX - Math.cos(a) * (coinR + 3) + Math.sin(a) * (rampW / 2 + coinR + 1);
+    cy = topY + Math.sin(a) * (coinR + 3) + Math.cos(a) * (rampW / 2 + coinR + 1);
+  } else if (coinT <= 1) {
+    const p = coinT;
+    cx = baseX + (topX - baseX) * (1 - p) + Math.sin(a) * (rampW / 2 + coinR + 1);
+    cy = baseY + (topY - baseY) * (1 - p) + Math.cos(a) * (rampW / 2 + coinR + 1);
+  } else {
+    // On ground
+    const phys = calcPhysics(angle, mat.mu, rampLen);
+    const gEnd = { x: baseX + Math.sin(a) * (rampW / 2 + coinR + 1), y: baseY + Math.cos(a) * (rampW / 2 + coinR + 1) };
+    const prog = Math.min((coinT - 1) * 1.2, 1);
+    const ease = prog < 0.5 ? 2 * prog * prog : 1 - Math.pow(-2 * prog + 2, 2) / 2;
+    const maxGnd = Math.min(phys.vel * 38, W * 0.55);
+    cx = gEnd.x + ease * maxGnd;
+    cy = gEnd.y;
+  }
+
+  // Coin shadow
+  ctx.beginPath();
+  ctx.ellipse(cx + 3, cy + 3, coinR, coinR * 0.35, 0, 0, 2 * Math.PI);
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.fill();
+
+  // Coin body
+  const cg = ctx.createRadialGradient(cx - 3, cy - 4, 1, cx, cy, coinR);
+  cg.addColorStop(0,   '#fde68a');
+  cg.addColorStop(0.5, '#d4a017');
+  cg.addColorStop(1,   '#92700e');
+  ctx.beginPath();
+  ctx.arc(cx, cy, coinR, 0, 2 * Math.PI);
+  ctx.fillStyle = cg;
+  ctx.fill();
+  ctx.strokeStyle = '#7a5e0c';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // Inner ring detail
+  ctx.beginPath();
+  ctx.arc(cx, cy, coinR * 0.62, 0, 2 * Math.PI);
+  ctx.strokeStyle = 'rgba(255, 230, 120, 0.45)';
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// ──── Simulation ────────────────────────────────────────────────
+function startSim() {
+  stopAnim();
+  const phys = calcPhysics(angle, MATS[selMat].mu, rampLen);
+
+  if (!phys.slides) {
+    drawScene(null);
+    document.getElementById('distVal').textContent = '0（靜止）';
+    document.getElementById('velVal').textContent  = '0';
+    return;
+  }
+
+  document.getElementById('distVal').textContent = '…';
+  document.getElementById('velVal').textContent  = '…';
+  document.getElementById('runBtn').textContent  = '◼ 停止';
+  document.getElementById('runBtn').onclick = () => {
+    stopAnim();
+    drawScene(null);
+    document.getElementById('runBtn').textContent = '▶ 放開錢幣';
+    document.getElementById('runBtn').onclick = startSim;
+  };
+
+  const totalDur = 1200 + rampLen * 700;
+  const t0 = performance.now();
+
+  function frame(now) {
+    const elapsed = now - t0;
+    const t = Math.min(elapsed / totalDur, 1.4);
+    drawScene(t);
+    if (t >= 1.0) {
+      document.getElementById('distVal').textContent = phys.dist.toFixed(1);
+      document.getElementById('velVal').textContent  = phys.vel.toFixed(2);
+    }
+    if (t < 1.4) {
+      animId = requestAnimationFrame(frame);
+    } else {
+      document.getElementById('runBtn').textContent = '▶ 再次放開';
+      document.getElementById('runBtn').onclick = startSim;
+    }
+  }
+  animId = requestAnimationFrame(frame);
+}
+
+// ──── Compare Bar ──────────────────────────────────────────────
+function updateCompare() {
+  const rows = MATS.map(m => ({ ...m, ...calcPhysics(angle, m.mu, rampLen) }))
+                   .sort((a, b) => b.dist - a.dist);
+  const maxD = rows[0].dist || 1;
+  document.getElementById('compareList').innerHTML = rows.map(m => {
+    const pct = m.slides ? (m.dist / maxD * 100).toFixed(0) : 0;
+    const isActive = m.name === MATS[selMat].name;
+    return `<div class="compare-row">
+      <span class="compare-name${isActive ? ' active' : ''}">${m.emoji} ${m.name}</span>
+      <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${m.color}"></div></div>
+      <span class="compare-dist">${m.slides ? m.dist.toFixed(1) + ' cm' : '靜止'}</span>
+    </div>`;
+  }).join('');
+}
+
+// ──── Event Listeners ──────────────────────────────────────────
+document.getElementById('angleSlider').addEventListener('input', e => {
+  angle = +e.target.value;
+  document.getElementById('angleDisp').textContent = angle + '°';
+  resetUI();
+});
+document.getElementById('lenSlider').addEventListener('input', e => {
+  rampLen = +e.target.value / 100;
+  document.getElementById('lenDisp').textContent = e.target.value + ' cm';
+  resetUI();
+});
+document.getElementById('runBtn').onclick = startSim;
+
+window.addEventListener('resize', () => drawScene(null));
+
+// ──── Init ─────────────────────────────────────────────────────
+buildMats();
+drawScene(null);
+updateCompare();
+</script>
+</body>
+</html>
